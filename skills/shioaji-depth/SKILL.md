@@ -41,13 +41,15 @@ Dependencies: `shioaji` (vendor SDK, requires an account), `pandas`, `pyarrow`,
 You need a SinoPac (永豐金) shioaji **API key + secret** (apply via the broker's
 console). This skill **never provides or demonstrates a real key**.
 
-Inject them via environment variables (or a `.env` file kept *outside* the repo and
-listed in `.gitignore`):
+Put them in `~/.shioaji/.env` (directory mode `700`, file mode `600`), or inject
+them via environment variables, which override the file:
 
 ```bash
 export SHIOAJI_API_KEY=<YOUR_API_KEY>
 export SHIOAJI_SECRET=<YOUR_API_SECRET>     # or SHIOAJI_SECRET_KEY (doc convention)
 ```
+
+A project-local `.env` is **not** read (changed in 0.1.4).
 
 **Iron rule:** the key/secret must **never** appear in git, issues, PRs, or logs.
 Examples always use `<YOUR_API_KEY>` placeholders. Missing credentials raise

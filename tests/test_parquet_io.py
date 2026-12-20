@@ -7,7 +7,14 @@ import time
 import numpy as np
 import pandas as pd
 
-from shioaji_depth.parquet_io import MANDATORY_COLS, prune_old, write_depth_parquet
+import shioaji_depth
+from shioaji_depth import parquet_io
+from shioaji_depth.parquet_io import (
+    MANDATORY_COLS,
+    MAX_BUFFER,
+    prune_old,
+    write_depth_parquet,
+)
 
 _PRICE_VOLUME_COLS = (
     [f"bid_price_{i}" for i in range(1, 6)]
@@ -87,3 +94,18 @@ def test_prune_old(tmp_path):
     assert files  # new survives
     names = {f.name for f in files}
     assert not any("2020" in n for n in names)  # old (2020-09) pruned
+
+
+def test_requeue_capped_at_max_buffer_keeps_newest(tmp_path):
+    blocker = tmp_path / "blocker"
+    blocker.write_text("x")
+    base = 1_700_000_000_000
+    buf = {"MTX": [{"timestamp_ms": base + i} for i in range(MAX_BUFFER + 5)]}
+    write_depth_parquet(buf, blocker / "subdir")  # write fails -> re-queue
+    assert len(buf["MTX"]) == MAX_BUFFER
+    assert buf["MTX"][0]["timestamp_ms"] == base + 5  # the 5 oldest were dropped
+
+
+def test_public_max_buffer():
+    assert shioaji_depth.MAX_BUFFER == parquet_io.MAX_BUFFER == 50_000
+    assert parquet_io._MAX_BUFFER == parquet_io.MAX_BUFFER  # legacy alias

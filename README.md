@@ -21,15 +21,34 @@ pip install "shioaji-depth @ git+https://github.com/Yeimaoz/shioaji-depth.git@v0
 
 ## Credentials
 
-Provide your SinoPac (永豐金) shioaji key/secret via environment variables (or a
-`.env` file kept outside version control). Never commit a real key.
+Your SinoPac (永豐金) shioaji key/secret live in `~/.shioaji/.env`. Keep the
+directory at mode `700` and the file at mode `600`. Never commit a real key.
 
 ```bash
-export SHIOAJI_API_KEY=<YOUR_API_KEY>
-export SHIOAJI_SECRET=<YOUR_API_SECRET>     # or SHIOAJI_SECRET_KEY
+mkdir -p ~/.shioaji && chmod 700 ~/.shioaji
+touch ~/.shioaji/.env && chmod 600 ~/.shioaji/.env
 ```
 
-Missing credentials raise `ShioajiAuthError`.
+```bash
+# ~/.shioaji/.env
+SHIOAJI_API_KEY=<YOUR_API_KEY>
+SHIOAJI_SECRET=<YOUR_API_SECRET>     # or SHIOAJI_SECRET_KEY
+```
+
+`login()` looks up each credential in this order and uses the first match:
+
+1. explicit arguments (`api_key=...`, `secret=...`)
+2. environment variables `SHIOAJI_API_KEY`, `SHIOAJI_SECRET` (or `SHIOAJI_SECRET_KEY`)
+3. `~/.shioaji/.env`
+
+Environment variables override the file. `login()` reads the file only for a
+credential that the first two sources leave unset, and it does not export the
+file's values into the process environment. Missing credentials raise
+`ShioajiAuthError`.
+
+> **Behaviour change in 0.1.4:** a project-local `.env` is no longer read.
+> Earlier versions loaded the nearest `.env` when the package was imported.
+> Move those entries to `~/.shioaji/.env`, or export them as environment variables.
 
 ## Quickstart
 
@@ -53,8 +72,19 @@ rec = DepthRecorder(
     "./depth",
     retention_days=30,        # prune files older than 30 days (hourly)
 )
-asyncio.run(rec.run())        # credentials read from env / .env
+asyncio.run(rec.run())        # credentials: env vars, then ~/.shioaji/.env
 ```
+
+### Extending
+
+Supported names for code that builds on the recorder:
+
+- `DepthRecorder.take_buffer()` atomically returns the buffered rows as
+  `{symbol: [row, ...]}` and leaves an empty buffer behind. A subclass that
+  writes rows itself calls this instead of touching private state.
+- `DepthRecorder.pending_rows()` returns the buffered row count per symbol.
+- `MAX_BUFFER` is the per-symbol cap on rows re-queued after a failed write.
+- `FUT_SHORTCODE_MAP` maps each shortcode to its TAIFEX contract group.
 
 ## Output schema (Case A flat, 21 mandatory columns)
 

@@ -14,6 +14,7 @@ from datetime import datetime, timezone
 from decimal import Decimal
 from zoneinfo import ZoneInfo
 
+from shioaji_depth import recorder
 from shioaji_depth.recorder import DepthRecorder
 
 _TPE = ZoneInfo("Asia/Taipei")
@@ -185,3 +186,82 @@ def test_valid_row_persists_round_trip(tmp_path):
     assert len(df) == 1
     assert str(df["timestamp_ms"].dtype) == "int64"
     assert df["bid_price_1"].iloc[0] == 100.0
+
+
+def test_take_buffer_returns_rows_and_leaves_recorder_empty(tmp_path):
+    r = _rec(tmp_path)
+    r._on_bidask("MTX", FakeBidAskFOP(dt=datetime(2023, 11, 14, 9, 0, 0)))
+    r._on_bidask("MTX", FakeBidAskFOP(dt=datetime(2023, 11, 14, 9, 0, 1)))
+    assert r.pending_rows() == {"MTX": 2}
+
+    taken = r.take_buffer()
+    assert len(taken["MTX"]) == 2
+    assert r.pending_rows() == {"MTX": 0}
+
+    # A later tick lands in the new buffer, not in the rows already handed out.
+    r._on_bidask("MTX", FakeBidAskFOP(dt=datetime(2023, 11, 14, 9, 0, 2)))
+    assert len(taken["MTX"]) == 2
+    assert r.pending_rows() == {"MTX": 1}
+
+
+def test_flush_empties_buffer_and_persists(tmp_path):
+    import pandas as pd
+
+    r = _rec(tmp_path)
+    r._on_bidask("MTX", FakeBidAskFOP())
+    r._flush()
+    assert r.pending_rows() == {"MTX": 0}
+    assert len(pd.read_parquet(next(iter(tmp_path.rglob("*.parquet"))))) == 1
+
+
+def test_failed_flush_keeps_rows_for_retry(tmp_path):
+    blocker = tmp_path / "blocker"
+    blocker.write_text("x")
+    r = DepthRecorder(["MTX"], blocker / "subdir", api_key="K", secret="S")
+    r._on_bidask("MTX", FakeBidAskFOP())
+    r._flush()  # cannot create a directory under a regular file; must not raise
+    assert r.pending_rows() == {"MTX": 1}
+
+
+def test_failed_flush_requeues_ahead_of_ticks_that_arrived_meanwhile(tmp_path, monkeypatch):
+    r = _rec(tmp_path)
+    r._on_bidask("MTX", FakeBidAskFOP(dt=datetime(2023, 11, 14, 9, 0, 0)))
+
+    def failing_write(buffer, root):
+        # A tick arrives while the write is in progress; the write then fails,
+        # leaving its rows in ``buffer``.
+        r._on_bidask("MTX", FakeBidAskFOP(dt=datetime(2023, 11, 14, 9, 0, 1)))
+        return 0
+
+    monkeypatch.setattr(recorder, "write_depth_parquet", failing_write)
+    r._flush()
+    stamps = [row["timestamp_ms"] for row in r.take_buffer()["MTX"]]
+    assert len(stamps) == 2
+    assert stamps == sorted(stamps)
+
+
+def test_subclass_with_its_own_buffer_lock_does_not_deadlock(tmp_path):
+    """A subclass that guards the buffer with its own lock keeps working.
+
+    Subclasses written against earlier versions wrap `_on_bidask` in a lock of
+    their own. The recorder's internal lock must be a different object, or the
+    first tick would block forever.
+    """
+    import threading
+
+    class LockingRecorder(DepthRecorder):
+        def __init__(self, *args, **kwargs):
+            super().__init__(*args, **kwargs)
+            self._buf_lock = threading.Lock()
+
+        def _on_bidask(self, symbol, bidask):
+            with self._buf_lock:
+                super()._on_bidask(symbol, bidask)
+
+    rec = LockingRecorder(["MTX"], tmp_path, api_key="K", secret="S")
+    worker = threading.Thread(target=rec._on_bidask, args=("MTX", FakeBidAskFOP()), daemon=True)
+    worker.start()
+    worker.join(timeout=2)
+
+    assert not worker.is_alive(), "tick handler deadlocked"
+    assert rec.pending_rows() == {"MTX": 1}

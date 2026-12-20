@@ -5,8 +5,8 @@
 Runs a supervised-friendly recorder loop. Depth is LIVE-ONLY and cannot be
 back-filled; run under a process supervisor (systemd Restart=always, etc.).
 
-Credentials are read from env / .env (SHIOAJI_API_KEY + SHIOAJI_SECRET or
-SHIOAJI_SECRET_KEY) — NEVER passed as CLI flags.
+Credentials are read from env vars, then ~/.shioaji/.env (SHIOAJI_API_KEY +
+SHIOAJI_SECRET or SHIOAJI_SECRET_KEY) — NEVER passed as CLI flags.
 """
 from __future__ import annotations
 

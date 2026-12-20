@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "shioaji-depth"
-version = "0.1.3"
+version = "0.1.4"
 description = "Generic Taiwan TAIFEX futures 5-level (五檔) order-book depth recorder via SinoPac shioaji SDK -> date-partitioned parquet, with book-invariant validation, atomic writes, rolling retention."
 readme = "README.md"
 license = { file = "LICENSE" }
@@ -29,6 +29,9 @@ exclude = ["tests*"]
 
 [tool.pytest.ini_options]
 asyncio_mode = "auto"
+markers = [
+    "live: needs real shioaji credentials and an open TAIFEX session",
+]
 
 [tool.ruff]
 line-length = 100

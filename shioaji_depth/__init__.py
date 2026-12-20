@@ -2,7 +2,8 @@
 
 from importlib.metadata import PackageNotFoundError, version
 
-from .parquet_io import prune_old, write_depth_parquet
+from .contracts import FUT_SHORTCODE_MAP
+from .parquet_io import MAX_BUFFER, prune_old, write_depth_parquet
 from .recorder import DepthRecorder, validate_book
 from .session import ShioajiAuthError, login, logout
 
@@ -16,6 +17,8 @@ __all__ = [
     "validate_book",
     "write_depth_parquet",
     "prune_old",
+    "MAX_BUFFER",
+    "FUT_SHORTCODE_MAP",
     "login",
     "logout",
     "ShioajiAuthError",
