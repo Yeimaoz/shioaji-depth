@@ -113,7 +113,8 @@ class DepthRecorder:
     Args:
         symbols: TAIFEX shortcodes, e.g. ["MTX", "TMF", "TXF"].
         data_root: directory under which <symbol>/<YYYY-MM-DD>.parquet are written.
-        api_key / secret: credentials; default to env (SHIOAJI_API_KEY / SHIOAJI_SECRET).
+        api_key / secret: credentials; default to env (SHIOAJI_API_KEY / SHIOAJI_SECRET),
+            then ``~/.shioaji/.env``.
         flush_interval_s: seconds between buffer flushes.
         retention_days: if set, files older than this many days are pruned hourly;
             if None, retention pruning is disabled (files kept forever).
