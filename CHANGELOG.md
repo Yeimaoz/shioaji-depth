@@ -28,7 +28,6 @@
   `MAX_BUFFER`, `FUT_SHORTCODE_MAP`, `DepthRecorder.take_buffer()` and
   `DepthRecorder.pending_rows()`. The underscore names `_MAX_BUFFER` and
   `_FUT_SHORTCODE_MAP` remain as aliases.
-- CI runs the test suite on push and pull request.
 
 ## 0.1.3
 
