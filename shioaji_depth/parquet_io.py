@@ -7,7 +7,7 @@ write_depth_parquet: buffer dict[symbol -> list[row]] -> <root>/<symbol>/<YYYY-M
   - groupby UTC date (derived from event-time timestamp_ms), merge+dedup existing on
     timestamp_ms (only when the day file already exists), atomic tmp+rename.
   - corrupt existing -> .parquet.corrupt-<ts> sidecar (preserve, don't overwrite).
-  - write failure -> re-queue rows in-place, bounded to newest _MAX_BUFFER (OOM guard).
+  - write failure -> re-queue rows in-place, bounded to newest MAX_BUFFER (OOM guard).
 
 prune_old: delete files whose timestamp_ms.max() < now - retention_days.
 
@@ -22,7 +22,9 @@ from pathlib import Path
 
 import pandas as pd
 
-_MAX_BUFFER = 50_000
+# Per-symbol cap on rows re-queued after a failed write (newest kept).
+MAX_BUFFER = 50_000
+_MAX_BUFFER = MAX_BUFFER  # pre-0.1.4 name, kept for existing importers
 _MS_PER_DAY = 86_400_000
 
 # Case A flat schema — 21 mandatory columns (event-time + best-5 price/volume per side).
@@ -40,7 +42,7 @@ def write_depth_parquet(buffer: dict[str, list[dict]], root: Path) -> int:
 
     Mutates ``buffer`` in place: a symbol's rows are cleared only on a fully
     successful write; on failure they are re-queued (bounded to the newest
-    ``_MAX_BUFFER`` rows to guard against OOM).
+    ``MAX_BUFFER`` rows to guard against OOM).
 
     Returns the total number of rows written.
     """
@@ -110,10 +112,10 @@ def write_depth_parquet(buffer: dict[str, list[dict]], root: Path) -> int:
             print(f"  [flush:depth] {symbol}: {e}", flush=True)
             # Re-queue rows on write failure with bounded cap.
             all_rows = rows  # original rows (not cleared)
-            if len(all_rows) > _MAX_BUFFER:
-                # Keep newest _MAX_BUFFER rows.
+            if len(all_rows) > MAX_BUFFER:
+                # Keep newest MAX_BUFFER rows.
                 all_rows = sorted(all_rows, key=lambda r: r["timestamp_ms"])
-                all_rows = all_rows[-_MAX_BUFFER:]
+                all_rows = all_rows[-MAX_BUFFER:]
             buffer[symbol] = all_rows
 
     if total:

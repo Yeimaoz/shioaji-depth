@@ -28,6 +28,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import math
+import threading
 import time
 from datetime import datetime
 from pathlib import Path
@@ -142,6 +143,8 @@ class DepthRecorder:
         self.record_diff_vol = record_diff_vol
         self._data_root = Path(data_root)
         self._buf: dict[str, list[dict]] = {s: [] for s in self.symbols}
+        # Callbacks append from the SDK thread while the flush loop takes the buffer.
+        self._buf_lock = threading.Lock()
         self.invalid_count = {s: 0 for s in self.symbols}
         self._code_to_symbol: dict[str, str] = {}
         self._api: Any = None
@@ -212,11 +215,38 @@ class DepthRecorder:
                     flush=True,
                 )
             return
-        self._buf[symbol].append(row)
+        with self._buf_lock:
+            self._buf[symbol].append(row)
+
+    def take_buffer(self) -> dict[str, list[dict]]:
+        """Atomically take all buffered rows, leaving an empty buffer behind.
+
+        Returns ``{symbol: [row, ...]}`` with every recorded symbol present. The
+        caller owns the returned rows; ticks arriving afterwards land in the new
+        buffer. A subclass that writes rows itself should call this instead of
+        touching the private buffer.
+        """
+        with self._buf_lock:
+            taken, self._buf = self._buf, {s: [] for s in self.symbols}
+        return taken
+
+    def pending_rows(self) -> dict[str, int]:
+        """Number of buffered (not yet flushed) rows per symbol."""
+        with self._buf_lock:
+            return {symbol: len(rows) for symbol, rows in self._buf.items()}
 
     def _flush(self) -> None:
         """Flush buffered rows to parquet (no-op on empty buffer)."""
-        write_depth_parquet(self._buf, self._data_root)
+        taken = self.take_buffer()
+        try:
+            write_depth_parquet(taken, self._data_root)
+        finally:
+            # write_depth_parquet leaves only unwritten rows in ``taken``; put them
+            # back ahead of any ticks that arrived meanwhile, for the next flush.
+            with self._buf_lock:
+                for symbol, unwritten in taken.items():
+                    if unwritten:
+                        self._buf[symbol][:0] = unwritten
         self._last_flush = time.time()
 
     def _cleanup(self) -> None:

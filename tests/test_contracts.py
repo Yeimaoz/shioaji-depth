@@ -1,6 +1,8 @@
 """Contract resolution: shortcode -> rolling front-month (R1) leaf."""
 import pytest
 
+import shioaji_depth
+from shioaji_depth import contracts
 from shioaji_depth.contracts import resolve_contract
 
 
@@ -110,3 +112,8 @@ def test_dict_group_without_rolling_key_falls_back_to_first_value():
     api.Contracts.Futures.MXF = {"MXFM4": _Leaf("MXFM4")}
     assert resolve_contract(api, "MTX").code == "MXFM4"
 
+
+def test_public_shortcode_map():
+    assert contracts.FUT_SHORTCODE_MAP == {"MTX": "MXF", "TXF": "TXF", "TMF": "TMF"}
+    assert shioaji_depth.FUT_SHORTCODE_MAP is contracts.FUT_SHORTCODE_MAP
+    assert contracts._FUT_SHORTCODE_MAP is contracts.FUT_SHORTCODE_MAP  # legacy alias

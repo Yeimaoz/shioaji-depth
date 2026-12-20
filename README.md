@@ -75,6 +75,17 @@ rec = DepthRecorder(
 asyncio.run(rec.run())        # credentials: env vars, then ~/.shioaji/.env
 ```
 
+### Extending
+
+Supported names for code that builds on the recorder:
+
+- `DepthRecorder.take_buffer()` atomically returns the buffered rows as
+  `{symbol: [row, ...]}` and leaves an empty buffer behind. A subclass that
+  writes rows itself calls this instead of touching private state.
+- `DepthRecorder.pending_rows()` returns the buffered row count per symbol.
+- `MAX_BUFFER` is the per-symbol cap on rows re-queued after a failed write.
+- `FUT_SHORTCODE_MAP` maps each shortcode to its TAIFEX contract group.
+
 ## Output schema (Case A flat, 21 mandatory columns)
 
 | Column | Type | Meaning |

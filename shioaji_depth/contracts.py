@@ -15,11 +15,12 @@ from typing import Any
 logger = logging.getLogger(__name__)
 
 # Short symbol -> primary contract group in api.Contracts.Futures.
-_FUT_SHORTCODE_MAP = {
+FUT_SHORTCODE_MAP = {
     "MTX": "MXF",   # 小台 (Mini-TAIEX)
     "TXF": "TXF",   # 大台 (TAIEX)
     "TMF": "TMF",   # 微台 (Micro-TAIEX)
 }
+_FUT_SHORTCODE_MAP = FUT_SHORTCODE_MAP  # pre-0.1.4 name, kept for existing importers
 
 
 def _attr(node: Any, name: str) -> Any:
@@ -63,8 +64,8 @@ def resolve_contract(api: Any, contract: str) -> Any:
     """
     fut = getattr(api.Contracts, "Futures", None)
     if fut is not None:
-        if contract in _FUT_SHORTCODE_MAP:
-            group_key = _FUT_SHORTCODE_MAP[contract]
+        if contract in FUT_SHORTCODE_MAP:
+            group_key = FUT_SHORTCODE_MAP[contract]
             group = _attr(fut, group_key)
             if group is not None:
                 # Prefer explicit rolling key (R1 = front-month rolling).
