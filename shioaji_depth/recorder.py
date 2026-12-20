@@ -144,7 +144,10 @@ class DepthRecorder:
         self._data_root = Path(data_root)
         self._buf: dict[str, list[dict]] = {s: [] for s in self.symbols}
         # Callbacks append from the SDK thread while the flush loop takes the buffer.
-        self._buf_lock = threading.Lock()
+        # Name-mangled on purpose: a subclass may keep its own lock under a plain
+        # name such as `_buf_lock` and wrap `_on_bidask` with it. Sharing one
+        # non-reentrant lock between the two would deadlock on the first tick.
+        self.__buffer_lock = threading.Lock()
         self.invalid_count = {s: 0 for s in self.symbols}
         self._code_to_symbol: dict[str, str] = {}
         self._api: Any = None
@@ -215,7 +218,7 @@ class DepthRecorder:
                     flush=True,
                 )
             return
-        with self._buf_lock:
+        with self.__buffer_lock:
             self._buf[symbol].append(row)
 
     def take_buffer(self) -> dict[str, list[dict]]:
@@ -226,13 +229,13 @@ class DepthRecorder:
         buffer. A subclass that writes rows itself should call this instead of
         touching the private buffer.
         """
-        with self._buf_lock:
+        with self.__buffer_lock:
             taken, self._buf = self._buf, {s: [] for s in self.symbols}
         return taken
 
     def pending_rows(self) -> dict[str, int]:
         """Number of buffered (not yet flushed) rows per symbol."""
-        with self._buf_lock:
+        with self.__buffer_lock:
             return {symbol: len(rows) for symbol, rows in self._buf.items()}
 
     def _flush(self) -> None:
@@ -243,7 +246,7 @@ class DepthRecorder:
         finally:
             # write_depth_parquet leaves only unwritten rows in ``taken``; put them
             # back ahead of any ticks that arrived meanwhile, for the next flush.
-            with self._buf_lock:
+            with self.__buffer_lock:
                 for symbol, unwritten in taken.items():
                     if unwritten:
                         self._buf[symbol][:0] = unwritten

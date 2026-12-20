@@ -238,3 +238,30 @@ def test_failed_flush_requeues_ahead_of_ticks_that_arrived_meanwhile(tmp_path, m
     stamps = [row["timestamp_ms"] for row in r.take_buffer()["MTX"]]
     assert len(stamps) == 2
     assert stamps == sorted(stamps)
+
+
+def test_subclass_with_its_own_buffer_lock_does_not_deadlock(tmp_path):
+    """A subclass that guards the buffer with its own lock keeps working.
+
+    Subclasses written against earlier versions wrap `_on_bidask` in a lock of
+    their own. The recorder's internal lock must be a different object, or the
+    first tick would block forever.
+    """
+    import threading
+
+    class LockingRecorder(DepthRecorder):
+        def __init__(self, *args, **kwargs):
+            super().__init__(*args, **kwargs)
+            self._buf_lock = threading.Lock()
+
+        def _on_bidask(self, symbol, bidask):
+            with self._buf_lock:
+                super()._on_bidask(symbol, bidask)
+
+    rec = LockingRecorder(["MTX"], tmp_path, api_key="K", secret="S")
+    worker = threading.Thread(target=rec._on_bidask, args=("MTX", FakeBidAskFOP()), daemon=True)
+    worker.start()
+    worker.join(timeout=2)
+
+    assert not worker.is_alive(), "tick handler deadlocked"
+    assert rec.pending_rows() == {"MTX": 1}
